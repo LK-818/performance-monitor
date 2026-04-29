@@ -479,24 +479,54 @@ export class ScoreCalculator {
     return 'poor';
   }
 
-  // 格式化时间显示
+  // 格式化时间显示（优化版）
   public formatTime(ms: number): string {
     // 处理 NaN 或无效值
     if (!ms || isNaN(ms) || ms < 0) return '0';
     
-    if (ms < 1000) {
+    // 小数部分处理
+    if (ms < 100) {
+      // 小于 100ms，保留一位小数（如果需要）
+      if (ms % 1 === 0) return `${ms.toFixed(0)}`;
+      return `${ms.toFixed(1)}`;
+    } else if (ms < 1000) {
+      // 100ms - 1s，整数显示
       return `${ms.toFixed(0)}`;
+    } else if (ms < 10000) {
+      // 1s - 10s，保留两位小数
+      const seconds = ms / 1000;
+      return `${seconds.toFixed(2)}`;
+    } else if (ms < 60000) {
+      // 10s - 1min，保留一位小数
+      const seconds = ms / 1000;
+      return `${seconds.toFixed(1)}`;
+    } else {
+      // 大于 1min，显示 分钟:秒
+      const minutes = Math.floor(ms / 60000);
+      const seconds = Math.floor((ms % 60000) / 1000);
+      return `${minutes}:${seconds.toString().padStart(2, '0')}`;
     }
-    return `${(ms / 1000).toFixed(2)}`;
   }
 
-  // 获取时间单位
+  // 获取时间单位（优化版）
   public getTimeUnit(ms: number): string {
     if (!ms || isNaN(ms)) return 'ms';
-    return ms < 1000 ? 'ms' : 's';
+    if (ms < 1000) return 'ms';
+    if (ms < 60000) return 's';
+    return 'min';
   }
 
-  // 格式化文件大小
+  // 格式化 CLS 显示
+  public formatCLS(cls: number): string {
+    if (!cls || isNaN(cls) || cls < 0) return '0';
+    if (cls === 0) return '0';
+    if (cls < 0.001) return cls.toExponential(2);
+    if (cls < 0.01) return cls.toFixed(4);
+    if (cls < 0.1) return cls.toFixed(3);
+    return cls.toFixed(2);
+  }
+
+  // 格式化文件大小（优化版）
   public formatFileSize(bytes: number): { value: string; unit: string } {
     // 处理 NaN 或无效值
     if (!bytes || isNaN(bytes) || bytes < 0) {
@@ -504,16 +534,51 @@ export class ScoreCalculator {
     }
     
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
     
-    // 防止 i 超出数组范围
+    // 特殊处理小数值
+    if (bytes < k) {
+      return { value: bytes.toFixed(0), unit: 'B' };
+    }
+    
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
     const safeIndex = Math.min(i, sizes.length - 1);
+    const value = bytes / Math.pow(k, safeIndex);
+    
+    // 根据大小决定小数位数
+    let formattedValue: string;
+    if (value < 10) {
+      formattedValue = value.toFixed(2);
+    } else if (value < 100) {
+      formattedValue = value.toFixed(1);
+    } else {
+      formattedValue = value.toFixed(0);
+    }
+    
+    // 去掉末尾的 .0
+    if (formattedValue.includes('.') && !formattedValue.includes('e')) {
+      formattedValue = parseFloat(formattedValue).toString();
+    }
     
     return {
-      value: parseFloat((bytes / Math.pow(k, safeIndex)).toFixed(2)).toString(),
+      value: formattedValue,
       unit: sizes[safeIndex]
     };
+  }
+
+  // 格式化持续时间（更友好的显示）
+  public formatDuration(ms: number): string {
+    if (!ms || isNaN(ms) || ms < 0) return '0ms';
+    
+    if (ms < 1000) {
+      return `${this.formatTime(ms)}ms`;
+    } else if (ms < 60000) {
+      return `${this.formatTime(ms)}s`;
+    } else {
+      const minutes = Math.floor(ms / 60000);
+      const seconds = Math.floor((ms % 60000) / 1000);
+      return `${minutes}m ${seconds}s`;
+    }
   }
 }
 

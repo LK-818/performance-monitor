@@ -5,15 +5,7 @@ import { ScoreDisplay } from './ScoreDisplay';
 import { ResourceTable } from './ResourceTable';
 import { HistoryList } from './HistoryList';
 import { LoadingTimeline } from './LoadingTimeline';
-import { MetricStatus } from '../types';
 import '../styles/App.css';
-
-// 格式化 CLS 显示
-const formatCLS = (cls: number): string => {
-  if (cls === 0) return '0';
-  if (cls < 0.001) return cls.toExponential(2);
-  return cls.toFixed(3);
-};
 
 // 主应用组件
 function App() {
@@ -35,7 +27,8 @@ function App() {
     getScoreStatus,
     formatDate,
     getMetricStatus,
-    getResourceStats
+    getResourceStats,
+    formatCLS
   } = usePerformanceMonitor();
 
   // 当前激活的标签页

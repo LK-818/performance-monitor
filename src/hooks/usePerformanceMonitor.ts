@@ -4,6 +4,41 @@ import { performanceMonitor } from '../utils/performanceMonitor';
 import { scoreCalculator } from '../utils/scoreCalculator';
 import { historyManager } from '../utils/historyManager';
 
+// 防抖时间配置
+const DEBOUNCE_DELAY = {
+  METRICS_UPDATE: 100,
+  REFRESH_COOLDOWN: 2000,
+  SEARCH: 200
+};
+
+// 深度比较两个对象是否相等
+const deepEqual = <T>(a: T, b: T): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (typeof a !== 'object' || typeof b !== 'object') return false;
+  
+  const keysA = Object.keys(a) as Array<keyof T>;
+  const keysB = Object.keys(b) as Array<keyof T>;
+  
+  if (keysA.length !== keysB.length) return false;
+  
+  for (const key of keysA) {
+    const valA = a[key];
+    const valB = b[key];
+    
+    if (valA === valB) continue;
+    if (!valA || !valB) return false;
+    
+    if (typeof valA === 'object' && typeof valB === 'object') {
+      if (!deepEqual(valA, valB)) return false;
+    } else if (valA !== valB) {
+      return false;
+    }
+  }
+  
+  return true;
+};
+
 // 自定义 Hook，用于管理性能监控状态
 export function usePerformanceMonitor() {
   // 使用 ref 来保存最新的状态值，避免闭包问题
@@ -53,26 +88,55 @@ export function usePerformanceMonitor() {
 
   // 是否已经保存过记录
   const hasSavedRecordRef = useRef(false);
+  
+  // 防抖 timer ref
+  const updateMetricsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // 刷新锁 - 防止重复刷新
+  const isRefreshingRef = useRef(false);
+  
+  // 上次刷新时间 - 用于冷却时间
+  const lastRefreshTimeRef = useRef(0);
 
-  // 更新指标的内部函数
-  const updateMetricsInternal = useCallback(() => {
+  // 执行指标更新（实际的更新逻辑）
+  const performMetricsUpdate = useCallback(() => {
     try {
       const newMetrics = performanceMonitor.getPerformanceMetrics();
       const newWebVitals = performanceMonitor.getWebVitals();
       const newResources = performanceMonitor.getResources();
+
+      // 使用深度比较避免无意义的状态更新
+      const metricsChanged = !deepEqual(latestMetricsRef.current, newMetrics);
+      const webVitalsChanged = !deepEqual(latestWebVitalsRef.current, newWebVitals);
+      
+      // 比较资源数组
+      let resourcesChanged = false;
+      if (latestResourcesRef.current.length !== newResources.length) {
+        resourcesChanged = true;
+      } else if (newResources.length > 0 && latestResourcesRef.current.length > 0) {
+        // 简单比较最后几个资源的名称和时间
+        const lastOld = latestResourcesRef.current[latestResourcesRef.current.length - 1];
+        const lastNew = newResources[newResources.length - 1];
+        resourcesChanged = lastOld.name !== lastNew.name || lastOld.startTime !== lastNew.startTime;
+      }
 
       // 更新 ref
       latestMetricsRef.current = newMetrics;
       latestWebVitalsRef.current = newWebVitals;
       latestResourcesRef.current = newResources;
 
-      // 更新状态
-      setMetrics(newMetrics);
-      setWebVitals(newWebVitals);
-      setResources(newResources);
+      // 只在有变化时更新状态
+      if (metricsChanged) {
+        setMetrics(newMetrics);
+      }
+      if (webVitalsChanged) {
+        setWebVitals(newWebVitals);
+      }
+      if (resourcesChanged) {
+        setResources(newResources);
+      }
 
       // 计算评分
-      // 只要有任意加载指标有效，就计算评分
       const hasValidLoadingMetrics = 
         newMetrics.pageLoadTime > 0 ||
         newMetrics.firstByteTime > 0 ||
@@ -82,16 +146,40 @@ export function usePerformanceMonitor() {
       if (hasValidLoadingMetrics) {
         try {
           const newScoreBreakdown = scoreCalculator.calculateScoreBreakdown(newMetrics, newWebVitals);
-          latestScoreBreakdownRef.current = newScoreBreakdown;
-          setScoreBreakdown(newScoreBreakdown);
+          
+          // 比较评分变化
+          const scoreChanged = !latestScoreBreakdownRef.current || 
+            latestScoreBreakdownRef.current.overall !== newScoreBreakdown.overall;
+          
+          if (scoreChanged) {
+            latestScoreBreakdownRef.current = newScoreBreakdown;
+            setScoreBreakdown(newScoreBreakdown);
+          }
         } catch (error) {
           console.warn('Error calculating score breakdown:', error);
         }
       }
     } catch (error) {
-      console.warn('Error updating metrics:', error);
+      console.warn('Error performing metrics update:', error);
     }
   }, []);
+
+  // 更新指标的内部函数（带防抖）
+  const updateMetricsInternal = useCallback(() => {
+    try {
+      // 清除之前的 timer
+      if (updateMetricsTimerRef.current) {
+        clearTimeout(updateMetricsTimerRef.current);
+      }
+      
+      // 设置新的防抖 timer
+      updateMetricsTimerRef.current = setTimeout(() => {
+        performMetricsUpdate();
+      }, DEBOUNCE_DELAY.METRICS_UPDATE);
+    } catch (error) {
+      console.warn('Error in debounced update metrics:', error);
+    }
+  }, [performMetricsUpdate]);
 
   // 保存当前记录（使用 ref 获取最新值）
   const saveCurrentRecord = useCallback(() => {
@@ -226,21 +314,51 @@ export function usePerformanceMonitor() {
     };
   }, [updateMetricsInternal, saveCurrentRecord]);
 
-  // 手动触发指标收集
+  // 手动触发指标收集（带刷新锁和冷却时间）
   const refreshMetrics = useCallback(() => {
     try {
-      setIsCollecting(true);
-      performanceMonitor.collectAllMetrics();
-      updateMetricsInternal();
+      // 检查刷新锁
+      if (isRefreshingRef.current) {
+        console.log('Refresh already in progress, skipping');
+        return;
+      }
       
+      // 检查冷却时间
+      const now = Date.now();
+      const timeSinceLastRefresh = now - lastRefreshTimeRef.current;
+      if (timeSinceLastRefresh < DEBOUNCE_DELAY.REFRESH_COOLDOWN) {
+        console.log(`Refresh cooldown active, remaining: ${DEBOUNCE_DELAY.REFRESH_COOLDOWN - timeSinceLastRefresh}ms`);
+        return;
+      }
+      
+      // 设置刷新锁
+      isRefreshingRef.current = true;
+      lastRefreshTimeRef.current = now;
+      setIsCollecting(true);
+      
+      // 清除待处理的防抖更新
+      if (updateMetricsTimerRef.current) {
+        clearTimeout(updateMetricsTimerRef.current);
+        updateMetricsTimerRef.current = null;
+      }
+      
+      // 重新收集指标
+      performanceMonitor.collectAllMetrics();
+      
+      // 立即执行更新（不使用防抖）
+      performMetricsUpdate();
+      
+      // 延迟结束加载状态
       setTimeout(() => {
         setIsCollecting(false);
+        isRefreshingRef.current = false;
       }, 500);
     } catch (error) {
       console.warn('Error refreshing metrics:', error);
       setIsCollecting(false);
+      isRefreshingRef.current = false;
     }
-  }, [updateMetricsInternal]);
+  }, [performMetricsUpdate]);
 
   // 删除历史记录
   const deleteHistoryRecord = useCallback((id: string) => {
@@ -309,6 +427,8 @@ export function usePerformanceMonitor() {
   const formatFileSize = useMemo(() => scoreCalculator.formatFileSize.bind(scoreCalculator), []);
   const getScoreStatus = useMemo(() => scoreCalculator.getScoreStatus.bind(scoreCalculator), []);
   const formatDate = useMemo(() => historyManager.formatDate.bind(historyManager), []);
+  const formatCLS = useMemo(() => scoreCalculator.formatCLS.bind(scoreCalculator), []);
+  const formatDuration = useMemo(() => scoreCalculator.formatDuration.bind(scoreCalculator), []);
 
   return {
     // 状态
@@ -333,6 +453,8 @@ export function usePerformanceMonitor() {
     formatFileSize,
     getScoreStatus,
     formatDate,
+    formatCLS,
+    formatDuration,
     
     // 新增：获取指标状态的方法
     getMetricStatus: scoreCalculator.getMetricStatus.bind(scoreCalculator)
