@@ -2,6 +2,11 @@ import { PerformanceMetrics, WebVitals, ScoreBreakdown, MetricStatus } from '../
 
 // 性能评分计算器
 export class ScoreCalculator {
+  // 默认中性评分（当指标未收集到时使用）
+  private readonly DEFAULT_NEUTRAL_SCORE = 75;
+  // 当某类别没有有效指标时的权重分配策略
+  private readonly REDISTRIBUTE_WEIGHT = true;
+
   // 计算综合性能评分 (0-100)
   public calculateOverallScore(
     metrics: PerformanceMetrics,
@@ -21,12 +26,59 @@ export class ScoreCalculator {
     const interactivityScore = this.calculateInteractivityScore(webVitals);
     const visualStabilityScore = this.calculateVisualStabilityScore(webVitals);
 
+    // 重新分配权重（如果某些类别没有有效数据）
+    let loadingWeight = loadingScore.weight;
+    let interactivityWeight = interactivityScore.weight;
+    let visualStabilityWeight = visualStabilityScore.weight;
+
+    // 检查哪些类别有有效数据
+    const hasLoadingData = loadingScore.metrics.some(m => this.isValidMetricValue(m.value, 'loading'));
+    const hasInteractivityData = interactivityScore.metrics.some(m => this.isValidMetricValue(m.value, 'interactivity'));
+    const hasVisualStabilityData = visualStabilityScore.metrics.some(m => this.isValidMetricValue(m.value, 'visualStability'));
+
+    // 如果启用权重重新分配
+    if (this.REDISTRIBUTE_WEIGHT) {
+      const activeCategories = [hasLoadingData, hasInteractivityData, hasVisualStabilityData].filter(Boolean).length;
+      
+      if (activeCategories > 0 && activeCategories < 3) {
+        // 计算可用的总权重
+        let totalAvailableWeight = 0;
+        if (hasLoadingData) totalAvailableWeight += loadingWeight;
+        if (hasInteractivityData) totalAvailableWeight += interactivityWeight;
+        if (hasVisualStabilityData) totalAvailableWeight += visualStabilityWeight;
+
+        // 如果有至少一个有效类别，重新归一化权重
+        if (totalAvailableWeight > 0) {
+          if (hasLoadingData) loadingWeight = loadingWeight / totalAvailableWeight;
+          if (hasInteractivityData) interactivityWeight = interactivityWeight / totalAvailableWeight;
+          if (hasVisualStabilityData) visualStabilityWeight = visualStabilityWeight / totalAvailableWeight;
+        }
+      }
+    }
+
     // 计算综合评分 (加权平均)
-    const overallScore = Math.round(
-      loadingScore.score * loadingScore.weight +
-      interactivityScore.score * interactivityScore.weight +
-      visualStabilityScore.score * visualStabilityScore.weight
-    );
+    let overallScore = 0;
+    let totalWeight = 0;
+
+    if (hasLoadingData) {
+      overallScore += loadingScore.score * loadingWeight;
+      totalWeight += loadingWeight;
+    }
+    if (hasInteractivityData) {
+      overallScore += interactivityScore.score * interactivityWeight;
+      totalWeight += interactivityWeight;
+    }
+    if (hasVisualStabilityData) {
+      overallScore += visualStabilityScore.score * visualStabilityWeight;
+      totalWeight += visualStabilityWeight;
+    }
+
+    // 如果没有任何有效数据，使用默认分数
+    if (totalWeight === 0) {
+      overallScore = this.DEFAULT_NEUTRAL_SCORE;
+    } else {
+      overallScore = Math.round(overallScore / totalWeight);
+    }
 
     return {
       overall: Math.min(100, Math.max(0, overallScore)),
@@ -34,6 +86,22 @@ export class ScoreCalculator {
       interactivity: interactivityScore,
       visualStability: visualStabilityScore
     };
+  }
+
+  // 检查指标值是否有效（已收集到数据）
+  private isValidMetricValue(value: number, category: string): boolean {
+    // CLS 为 0 是有效的（完美）
+    if (category === 'visualStability') {
+      return true; // CLS 始终有效，0 表示完美
+    }
+    
+    // 交互指标：0 表示用户还没有交互，不算有效数据
+    if (category === 'interactivity') {
+      return value > 0;
+    }
+    
+    // 加载指标：0 可能表示还没收集到
+    return value > 0;
   }
 
   // 计算加载性能评分
@@ -80,21 +148,30 @@ export class ScoreCalculator {
       }
     ];
 
-    // 计算加权平均
+    // 计算加权平均 - 只包含有效指标
     let totalScore = 0;
     let totalWeight = 0;
+    let validMetricCount = 0;
 
     for (const metric of metricsList) {
-      if (metric.value > 0) {
+      if (this.isValidMetricValue(metric.value, 'loading')) {
         totalScore += metric.score * metric.weight;
         totalWeight += metric.weight;
+        validMetricCount++;
       }
     }
 
-    const finalScore = totalWeight > 0 ? Math.round(totalScore / totalWeight) : 0;
+    // 如果没有有效指标，使用中性评分
+    let finalScore: number;
+    if (validMetricCount === 0) {
+      finalScore = this.DEFAULT_NEUTRAL_SCORE;
+    } else {
+      // 重新归一化权重
+      finalScore = totalWeight > 0 ? Math.round(totalScore / totalWeight) : this.DEFAULT_NEUTRAL_SCORE;
+    }
 
     return {
-      score: finalScore,
+      score: Math.min(100, Math.max(0, finalScore)),
       weight: 0.55, // 加载性能占总评分的 55%
       metrics: metricsList
     };
@@ -125,21 +202,29 @@ export class ScoreCalculator {
       }
     ];
 
-    // 计算加权平均
+    // 计算加权平均 - 只包含有效指标
     let totalScore = 0;
     let totalWeight = 0;
+    let validMetricCount = 0;
 
     for (const metric of metricsList) {
-      if (metric.value > 0) {
+      if (this.isValidMetricValue(metric.value, 'interactivity')) {
         totalScore += metric.score * metric.weight;
         totalWeight += metric.weight;
+        validMetricCount++;
       }
     }
 
-    const finalScore = totalWeight > 0 ? Math.round(totalScore / totalWeight) : 0;
+    // 如果没有有效指标（用户还没有交互），使用中性评分
+    let finalScore: number;
+    if (validMetricCount === 0) {
+      finalScore = this.DEFAULT_NEUTRAL_SCORE;
+    } else {
+      finalScore = totalWeight > 0 ? Math.round(totalScore / totalWeight) : this.DEFAULT_NEUTRAL_SCORE;
+    }
 
     return {
-      score: finalScore,
+      score: Math.min(100, Math.max(0, finalScore)),
       weight: 0.35, // 交互性能占总评分的 35%
       metrics: metricsList
     };
@@ -170,7 +255,8 @@ export class ScoreCalculator {
   // 需要改进: <= 4.0s (50-75分)
   // 较差: > 4.0s (0-50分)
   private calculateLCPScore(value: number): number {
-    if (value === 0) return 0;
+    // 如果值为 0（还没收集到），返回中性评分
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -188,7 +274,7 @@ export class ScoreCalculator {
   // 需要改进: <= 3.0s (50-75分)
   // 较差: > 3.0s (0-50分)
   private calculateFCPScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -206,7 +292,7 @@ export class ScoreCalculator {
   // 需要改进: <= 2.0s (50-75分)
   // 较差: > 2.0s (0-50分)
   private calculateWhiteScreenScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -224,7 +310,7 @@ export class ScoreCalculator {
   // 需要改进: <= 0.4s (50-75分)
   // 较差: > 0.4s (0-50分)
   private calculateTTFBScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -242,7 +328,7 @@ export class ScoreCalculator {
   // 需要改进: <= 5.0s (50-75分)
   // 较差: > 5.0s (0-50分)
   private calculatePageLoadScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -260,7 +346,7 @@ export class ScoreCalculator {
   // 需要改进: <= 4.0s (50-75分)
   // 较差: > 4.0s (0-50分)
   private calculateDOMReadyScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -278,7 +364,8 @@ export class ScoreCalculator {
   // 需要改进: <= 300ms (50-75分)
   // 较差: > 300ms (0-50分)
   private calculateFIDScore(value: number): number {
-    if (value === 0) return 0;
+    // 如果值为 0（用户还没交互），返回中性评分
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const ms = value;
     
@@ -296,7 +383,7 @@ export class ScoreCalculator {
   // 需要改进: <= 500ms (50-75分)
   // 较差: > 500ms (0-50分)
   private calculateINPScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const ms = value;
     
@@ -314,7 +401,7 @@ export class ScoreCalculator {
   // 需要改进: <= 7.3s (50-75分)
   // 较差: > 7.3s (0-50分)
   private calculateTTIScore(value: number): number {
-    if (value === 0) return 0;
+    if (value === 0) return this.DEFAULT_NEUTRAL_SCORE;
     
     const seconds = value / 1000;
     
@@ -332,7 +419,8 @@ export class ScoreCalculator {
   // 需要改进: <= 0.25 (50-75分)
   // 较差: > 0.25 (0-50分)
   private calculateCLSScore(value: number): number {
-    if (value === 0) return 100; // CLS 为 0 是完美的
+    // CLS 为 0 是完美的，返回 100 分
+    if (value === 0) return 100;
     
     const cls = value;
     
@@ -356,34 +444,141 @@ export class ScoreCalculator {
     }
   }
 
-  // 格式化时间显示
-  public formatTime(ms: number): string {
-    if (ms === 0) return '0';
-    if (ms < 1000) {
-      return `${ms.toFixed(0)}`;
+  // 根据指标值和类型获取状态（用于 UI 显示）
+  public getMetricStatus(value: number, metricType: string): MetricStatus {
+    // 定义各指标的阈值
+    const thresholds: Record<string, { good: number; poor: number }> = {
+      'lcp': { good: 2500, poor: 4000 },
+      'fcp': { good: 1800, poor: 3000 },
+      'whiteScreen': { good: 1000, poor: 2000 },
+      'ttfb': { good: 200, poor: 400 },
+      'pageLoad': { good: 3000, poor: 5000 },
+      'domReady': { good: 2000, poor: 4000 },
+      'fid': { good: 100, poor: 300 },
+      'inp': { good: 200, poor: 500 },
+      'cls': { good: 0.1, poor: 0.25 }
+    };
+
+    const threshold = thresholds[metricType];
+    
+    // 如果没有找到阈值或者值为 0（未收集到），返回中性状态
+    if (!threshold || value === 0) {
+      return 'needs-improvement';
     }
-    return `${(ms / 1000).toFixed(2)}`;
+
+    // CLS 是反向指标
+    if (metricType === 'cls') {
+      if (value <= threshold.good) return 'good';
+      if (value <= threshold.poor) return 'needs-improvement';
+      return 'poor';
+    }
+
+    // 其他指标是正向指标（越小越好）
+    if (value <= threshold.good) return 'good';
+    if (value <= threshold.poor) return 'needs-improvement';
+    return 'poor';
   }
 
-  // 获取时间单位
+  // 格式化时间显示（优化版）
+  public formatTime(ms: number): string {
+    // 处理 NaN 或无效值
+    if (!ms || isNaN(ms) || ms < 0) return '0';
+    
+    // 小数部分处理
+    if (ms < 100) {
+      // 小于 100ms，保留一位小数（如果需要）
+      if (ms % 1 === 0) return `${ms.toFixed(0)}`;
+      return `${ms.toFixed(1)}`;
+    } else if (ms < 1000) {
+      // 100ms - 1s，整数显示
+      return `${ms.toFixed(0)}`;
+    } else if (ms < 10000) {
+      // 1s - 10s，保留两位小数
+      const seconds = ms / 1000;
+      return `${seconds.toFixed(2)}`;
+    } else if (ms < 60000) {
+      // 10s - 1min，保留一位小数
+      const seconds = ms / 1000;
+      return `${seconds.toFixed(1)}`;
+    } else {
+      // 大于 1min，显示 分钟:秒
+      const minutes = Math.floor(ms / 60000);
+      const seconds = Math.floor((ms % 60000) / 1000);
+      return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    }
+  }
+
+  // 获取时间单位（优化版）
   public getTimeUnit(ms: number): string {
-    return ms < 1000 ? 'ms' : 's';
+    if (!ms || isNaN(ms)) return 'ms';
+    if (ms < 1000) return 'ms';
+    if (ms < 60000) return 's';
+    return 'min';
   }
 
-  // 格式化文件大小
+  // 格式化 CLS 显示
+  public formatCLS(cls: number): string {
+    if (!cls || isNaN(cls) || cls < 0) return '0';
+    if (cls === 0) return '0';
+    if (cls < 0.001) return cls.toExponential(2);
+    if (cls < 0.01) return cls.toFixed(4);
+    if (cls < 0.1) return cls.toFixed(3);
+    return cls.toFixed(2);
+  }
+
+  // 格式化文件大小（优化版）
   public formatFileSize(bytes: number): { value: string; unit: string } {
-    if (bytes === 0) {
+    // 处理 NaN 或无效值
+    if (!bytes || isNaN(bytes) || bytes < 0) {
       return { value: '0', unit: 'B' };
     }
     
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    
+    // 特殊处理小数值
+    if (bytes < k) {
+      return { value: bytes.toFixed(0), unit: 'B' };
+    }
+    
     const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const safeIndex = Math.min(i, sizes.length - 1);
+    const value = bytes / Math.pow(k, safeIndex);
+    
+    // 根据大小决定小数位数
+    let formattedValue: string;
+    if (value < 10) {
+      formattedValue = value.toFixed(2);
+    } else if (value < 100) {
+      formattedValue = value.toFixed(1);
+    } else {
+      formattedValue = value.toFixed(0);
+    }
+    
+    // 去掉末尾的 .0
+    if (formattedValue.includes('.') && !formattedValue.includes('e')) {
+      formattedValue = parseFloat(formattedValue).toString();
+    }
     
     return {
-      value: parseFloat((bytes / Math.pow(k, i)).toFixed(2)).toString(),
-      unit: sizes[i]
+      value: formattedValue,
+      unit: sizes[safeIndex]
     };
+  }
+
+  // 格式化持续时间（更友好的显示）
+  public formatDuration(ms: number): string {
+    if (!ms || isNaN(ms) || ms < 0) return '0ms';
+    
+    if (ms < 1000) {
+      return `${this.formatTime(ms)}ms`;
+    } else if (ms < 60000) {
+      return `${this.formatTime(ms)}s`;
+    } else {
+      const minutes = Math.floor(ms / 60000);
+      const seconds = Math.floor((ms % 60000) / 1000);
+      return `${minutes}m ${seconds}s`;
+    }
   }
 }
 

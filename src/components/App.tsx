@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePerformanceMonitor } from '../hooks/usePerformanceMonitor';
 import { MetricCard } from './MetricCard';
 import { ScoreDisplay } from './ScoreDisplay';
 import { ResourceTable } from './ResourceTable';
 import { HistoryList } from './HistoryList';
 import { LoadingTimeline } from './LoadingTimeline';
-import { MetricStatus } from '../types';
 import '../styles/App.css';
 
 // 主应用组件
@@ -26,19 +25,29 @@ function App() {
     getTimeUnit,
     formatFileSize,
     getScoreStatus,
-    formatDate
+    formatDate,
+    getMetricStatus,
+    getResourceStats,
+    formatCLS
   } = usePerformanceMonitor();
 
   // 当前激活的标签页
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'resources' | 'history'>('overview');
 
-  // 根据值获取指标状态
-  const getMetricStatus = (value: number, thresholds: { good: number; poor: number }): MetricStatus => {
-    if (value === 0) return 'needs-improvement';
-    if (value <= thresholds.good) return 'good';
-    if (value <= thresholds.poor) return 'needs-improvement';
-    return 'poor';
-  };
+  // 计算资源统计（使用 hook 中的方法）
+  const resourceStats = useMemo(() => {
+    return getResourceStats();
+  }, [getResourceStats]);
+
+  // 计算总资源大小
+  const totalResourceSize = useMemo(() => {
+    return resources.reduce((sum, r) => sum + (r.size || 0), 0);
+  }, [resources]);
+
+  // 计算总传输大小
+  const totalTransferSize = useMemo(() => {
+    return resources.reduce((sum, r) => sum + (r.transferSize || 0), 0);
+  }, [resources]);
 
   // 标签页配置
   const tabs = [
@@ -179,7 +188,7 @@ function App() {
                   title="LCP (最大内容绘制)"
                   value={formatTime(webVitals.lcp)}
                   unit={getTimeUnit(webVitals.lcp)}
-                  status={getMetricStatus(webVitals.lcp, { good: 2500, poor: 4000 })}
+                  status={getMetricStatus(webVitals.lcp, 'lcp')}
                   description="页面视口中最大元素的渲染时间，衡量加载性能"
                 />
                 
@@ -187,15 +196,15 @@ function App() {
                   title="FCP (首次内容绘制)"
                   value={formatTime(webVitals.fcp)}
                   unit={getTimeUnit(webVitals.fcp)}
-                  status={getMetricStatus(webVitals.fcp, { good: 1800, poor: 3000 })}
+                  status={getMetricStatus(webVitals.fcp, 'fcp')}
                   description="浏览器首次绘制 DOM 内容的时间，衡量感知加载速度"
                 />
                 
                 <MetricCard
                   title="CLS (累积布局偏移)"
-                  value={webVitals.cls.toFixed(3)}
+                  value={formatCLS(webVitals.cls)}
                   unit=""
-                  status={getMetricStatus(webVitals.cls, { good: 0.1, poor: 0.25 })}
+                  status={getMetricStatus(webVitals.cls, 'cls')}
                   description="页面元素意外偏移的总量，衡量视觉稳定性"
                 />
                 
@@ -203,7 +212,7 @@ function App() {
                   title="FID (首次输入延迟)"
                   value={formatTime(webVitals.fid)}
                   unit={getTimeUnit(webVitals.fid)}
-                  status={getMetricStatus(webVitals.fid, { good: 100, poor: 300 })}
+                  status={getMetricStatus(webVitals.fid, 'fid')}
                   description="用户首次与页面交互到浏览器响应的时间"
                 />
                 
@@ -211,7 +220,7 @@ function App() {
                   title="白屏时间"
                   value={formatTime(metrics.whiteScreenTime)}
                   unit={getTimeUnit(metrics.whiteScreenTime)}
-                  status={getMetricStatus(metrics.whiteScreenTime, { good: 1000, poor: 2000 })}
+                  status={getMetricStatus(metrics.whiteScreenTime, 'whiteScreen')}
                   description="从导航开始到页面开始显示内容的时间"
                 />
                 
@@ -219,7 +228,7 @@ function App() {
                   title="页面加载时间"
                   value={formatTime(metrics.pageLoadTime)}
                   unit={getTimeUnit(metrics.pageLoadTime)}
-                  status={getMetricStatus(metrics.pageLoadTime, { good: 3000, poor: 5000 })}
+                  status={getMetricStatus(metrics.pageLoadTime, 'pageLoad')}
                   description="页面完全加载完成的总时间"
                 />
               </div>
@@ -244,21 +253,13 @@ function App() {
                 <div className="resource-stat">
                   <span className="resource-stat__label">总大小</span>
                   <span className="resource-stat__value">
-                    {formatFileSize(
-                      resources.reduce((sum, r) => sum + r.size, 0)
-                    ).value} {formatFileSize(
-                      resources.reduce((sum, r) => sum + r.size, 0)
-                    ).unit}
+                    {formatFileSize(totalResourceSize).value} {formatFileSize(totalResourceSize).unit}
                   </span>
                 </div>
                 <div className="resource-stat">
                   <span className="resource-stat__label">传输大小</span>
                   <span className="resource-stat__value">
-                    {formatFileSize(
-                      resources.reduce((sum, r) => sum + r.transferSize, 0)
-                    ).value} {formatFileSize(
-                      resources.reduce((sum, r) => sum + r.transferSize, 0)
-                    ).unit}
+                    {formatFileSize(totalTransferSize).value} {formatFileSize(totalTransferSize).unit}
                   </span>
                 </div>
                 <div className="resource-stat">
@@ -268,6 +269,28 @@ function App() {
                   </span>
                 </div>
               </div>
+
+              {/* 按类型统计（如果有数据） */}
+              {Object.keys(resourceStats).length > 0 && (
+                <div className="resource-stats resource-stats--by-type">
+                  <h3 className="resource-stats__subtitle">按类型统计</h3>
+                  <div className="resource-stats__grid">
+                    {Object.entries(resourceStats).map(([type, stats]) => (
+                      <div key={type} className="resource-stat resource-stat--type">
+                        <span className="resource-stat__label resource-stat__label--type">{type}</span>
+                        <div className="resource-stat__details">
+                          <span className="resource-stat__detail">
+                            {stats.count} 个文件
+                          </span>
+                          <span className="resource-stat__detail">
+                            {formatFileSize(stats.totalSize).value} {formatFileSize(stats.totalSize).unit}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           </div>
         )}
