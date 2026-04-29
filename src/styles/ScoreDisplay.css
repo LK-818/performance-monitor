@@ -1,0 +1,308 @@
+/* 评分显示组件样式 */
+.score-display {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.score-display--loading {
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+}
+
+.score-display__loading-spinner {
+  width: 48px;
+  height: 48px;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--color-primary-light);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.score-display__loading-text {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.875rem;
+}
+
+/* 主评分圆环 */
+.score-display__main-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.score-display__circle-container {
+  position: relative;
+  width: 176px;
+  height: 176px;
+}
+
+.score-display__circle {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.score-display__circle-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.score-display__circle-progress {
+  fill: none;
+  stroke: var(--color-success);
+  stroke-width: 12;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.score-display--good .score-display__circle-progress {
+  stroke: var(--color-success);
+}
+
+.score-display--needs-improvement .score-display__circle-progress {
+  stroke: var(--color-warning);
+}
+
+.score-display--poor .score-display__circle-progress {
+  stroke: var(--color-error);
+}
+
+.score-display__center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.score-display__score {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-display__max {
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 500;
+}
+
+.score-display__status {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.score-display--good .score-display__status {
+  color: var(--color-success-light);
+}
+
+.score-display--needs-improvement .score-display__status {
+  color: var(--color-warning-light);
+}
+
+.score-display--poor .score-display__status {
+  color: var(--color-error-light);
+}
+
+/* 评分分解 */
+.score-display__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.score-display__breakdown-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 分类容器 */
+.score-display__categories {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+
+/* 单个分类 */
+.score-display__category {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius);
+}
+
+.score-display__category-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.score-display__category-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-white);
+}
+
+.score-display__category-weight {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+/* 分类分数 */
+.score-display__category-score {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.score-display__progress-bar {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.score-display__progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.score-display--good .score-display__progress-fill {
+  background: var(--color-success);
+}
+
+.score-display--needs-improvement .score-display__progress-fill {
+  background: var(--color-warning);
+}
+
+.score-display--poor .score-display__progress-fill {
+  background: var(--color-error);
+}
+
+.score-display__progress-score {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-white);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+/* 指标列表 */
+.score-display__metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.score-display__metric {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.score-display__metric-name {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.score-display__metric-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.score-display__metric-number {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-display__metric-score {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-success);
+}
+
+.score-display--good .score-display__metric-score {
+  color: var(--color-success-light);
+}
+
+.score-display--needs-improvement .score-display__metric-score {
+  color: var(--color-warning-light);
+}
+
+.score-display--poor .score-display__metric-score {
+  color: var(--color-error-light);
+}
+
+/* 响应式 */
+@media (max-width: 1200px) {
+  .score-display__categories {
+    grid-template-columns: 1fr;
+  }
+  
+  .score-display__category {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .score-display {
+    gap: 1.5rem;
+  }
+  
+  .score-display__circle-container {
+    width: 144px;
+    height: 144px;
+  }
+  
+  .score-display__score {
+    font-size: 2.75rem;
+  }
+  
+  .score-display__metric {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  
+  .score-display__metric-value {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

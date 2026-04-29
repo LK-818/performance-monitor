@@ -1,0 +1,165 @@
+/* 指标卡片样式 */
+.metric-card {
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  border-left: 4px solid var(--color-gray-200);
+  transition: all var(--transition);
+  position: relative;
+  overflow: hidden;
+}
+
+.metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100px;
+  height: 100px;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.03) 0%, transparent 70%);
+  transform: translate(30%, -30%);
+  pointer-events: none;
+}
+
+/* 状态颜色变体 */
+.metric-card--good {
+  border-left-color: var(--color-success);
+}
+
+.metric-card--needs-improvement {
+  border-left-color: var(--color-warning);
+}
+
+.metric-card--poor {
+  border-left-color: var(--color-error);
+}
+
+/* 悬停效果 */
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+/* 头部 */
+.metric-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.metric-card__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-gray-700);
+  line-height: 1.4;
+}
+
+.metric-card__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-gray-300);
+  flex-shrink: 0;
+}
+
+.metric-card--good .metric-card__status-dot {
+  background: var(--color-success);
+}
+
+.metric-card--needs-improvement .metric-card__status-dot {
+  background: var(--color-warning);
+}
+
+.metric-card--poor .metric-card__status-dot {
+  background: var(--color-error);
+}
+
+/* 值容器 */
+.metric-card__value-container {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.metric-card__value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--color-gray-900);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-card__unit {
+  font-size: 0.875rem;
+  color: var(--color-gray-500);
+  font-weight: 500;
+}
+
+/* 描述 */
+.metric-card__description {
+  font-size: 0.75rem;
+  color: var(--color-gray-500);
+  line-height: 1.5;
+}
+
+/* 趋势指示器 */
+.metric-card__trend {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-gray-100);
+}
+
+.metric-card__trend-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.metric-card__trend-icon--up {
+  color: var(--color-error);
+}
+
+.metric-card__trend-icon--down {
+  color: var(--color-success);
+}
+
+.metric-card__trend-icon--stable {
+  color: var(--color-gray-400);
+}
+
+.metric-card__trend-value {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.metric-card__trend-value--up {
+  color: var(--color-error);
+}
+
+.metric-card__trend-value--down {
+  color: var(--color-success);
+}
+
+.metric-card__trend-value--stable {
+  color: var(--color-gray-500);
+}
+
+/* 响应式 */
+@media (max-width: 600px) {
+  .metric-card {
+    padding: 1rem;
+  }
+  
+  .metric-card__value {
+    font-size: 1.75rem;
+  }
+  
+  .metric-card__title {
+    font-size: 0.8125rem;
+  }
+}
